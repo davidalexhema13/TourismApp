@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="Google_maps_key" templateMergeStrategy ="presever"  translatable="false" >AIzaSyDnc84dNeFcOcOauzCLpJEhDL-WBb8qXE0</string>
+</resources>

@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "398207400131",
+    "firebase_url": "https://turismoapp-86cf1-default-rtdb.firebaseio.com",
+    "project_id": "turismoapp-86cf1",
+    "storage_bucket": "turismoapp-86cf1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:398207400131:android:c32cc280f18ff22d880a76",
+        "android_client_info": {
+          "package_name": "com.turismomedellin.tourismapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "398207400131-sn5lr3ckpvl421lo3r55789pj99smfia.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA3_lZ7QQsVXvF-58Cw8G4honWoe9UPALs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "398207400131-sn5lr3ckpvl421lo3r55789pj99smfia.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
