@@ -6,8 +6,10 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.ImageLoader
@@ -122,6 +125,114 @@ fun circuloComoPoligono(centro: LatLng, radioMetros: Double, puntos: Int = 64): 
 }
 
 // ─────────────────────────────────────────────────────────────
+// MARCADOR PERSONALIZADO — PIN CON IMAGEN
+//
+// Diseño: globo con punta inferior (tipo pin de mapa).
+//   • Fondo blanco con sombra suave
+//   • Foto perfectamente recortada en círculo dentro del globo
+//   • Borde de color según categoría
+//   • Pequeña punta triangular en la parte inferior
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Crea un Bitmap con forma de "pin de mapa":
+ *  ┌──────────┐
+ *  │  ╔════╗  │   ← globo blanco con sombra
+ *  │  ║foto║  │
+ *  │  ╚════╝  │
+ *  └────┬─────┘
+ *       ▼         ← punta triangular
+ *
+ * La imagen queda PERFECTAMENTE dentro del círculo mediante
+ * un BitmapShader aplicado sobre un drawCircle, sin clipping
+ * que pueda salirse.
+ */
+fun crearPinBitmap(
+    fotoBitmap: Bitmap,
+    borderColorInt: Int,
+    pinSizePx: Int = 160      // tamaño total del pin (ancho = pinSizePx, alto = pinSizePx * 1.25)
+): Bitmap {
+    val puntaH   = (pinSizePx * 0.28f).toInt()   // altura de la punta
+    val totalH   = pinSizePx + puntaH
+    val radio    = pinSizePx / 2f
+    val borde    = (pinSizePx * 0.07f)            // grosor del borde de color
+    val sombra   = (pinSizePx * 0.06f)            // "margen" para la sombra
+
+    val out = Bitmap.createBitmap(pinSizePx, totalH, Bitmap.Config.ARGB_8888)
+    val cv  = Canvas(out)
+
+    // ── 1. Sombra del círculo (desplazada ligeramente hacia abajo) ──
+    val sombra_paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color   = android.graphics.Color.argb(60, 0, 0, 0)
+        maskFilter = android.graphics.BlurMaskFilter(sombra * 2.5f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
+    cv.drawCircle(radio, radio + sombra * 0.8f, radio - sombra * 0.5f, sombra_paint)
+
+    // ── 2. Fondo blanco del globo ──
+    val fondoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    cv.drawCircle(radio, radio, radio - sombra * 0.5f, fondoPaint)
+
+    // ── 3. Punta triangular con sombra ──
+    val puntaX  = radio
+    val puntaY  = totalH.toFloat() - 2f
+    val puntaIzq = radio - (pinSizePx * 0.13f)
+    val puntaDer = radio + (pinSizePx * 0.13f)
+    val baseY    = pinSizePx * 0.78f
+
+    // sombra de la punta
+    val sombPunta = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color     = android.graphics.Color.argb(50, 0, 0, 0)
+        maskFilter = android.graphics.BlurMaskFilter(sombra * 2f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
+    val pathSombra = Path().apply {
+        moveTo(puntaIzq - 2f, baseY + 2f)
+        lineTo(puntaX,        puntaY + 4f)
+        lineTo(puntaDer + 2f, baseY + 2f)
+        close()
+    }
+    cv.drawPath(pathSombra, sombPunta)
+
+    // punta blanca
+    val pintaPunta = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    val pathPunta  = Path().apply {
+        moveTo(puntaIzq, baseY)
+        lineTo(puntaX,   puntaY)
+        lineTo(puntaDer, baseY)
+        close()
+    }
+    cv.drawPath(pathPunta, pintaPunta)
+
+    // ── 4. Borde de color (categoría) ──
+    val bordeR = radio - sombra * 0.5f
+    val pintaBorde = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style       = Paint.Style.STROKE
+        strokeWidth = borde
+        color       = borderColorInt
+    }
+    cv.drawCircle(radio, radio, bordeR - borde / 2f, pintaBorde)
+
+    // ── 5. Foto recortada en círculo — usando BitmapShader ──
+    val margen   = sombra * 0.5f + borde + (pinSizePx * 0.04f)
+    val fotoR    = radio - margen
+    val fotoBmp  = Bitmap.createScaledBitmap(fotoBitmap, (fotoR * 2).toInt(), (fotoR * 2).toInt(), true)
+
+    val shader = android.graphics.BitmapShader(
+        fotoBmp,
+        android.graphics.Shader.TileMode.CLAMP,
+        android.graphics.Shader.TileMode.CLAMP
+    )
+    // El shader dibuja desde (0,0); necesitamos centrarlo en (radio, radio)
+    val matrix = android.graphics.Matrix()
+    matrix.setTranslate(radio - fotoR, radio - fotoR)
+    shader.setLocalMatrix(matrix)
+
+    val fotoCirculoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader }
+    cv.drawCircle(radio, radio, fotoR, fotoCirculoPaint)
+
+    return out
+}
+
+// ─────────────────────────────────────────────────────────────
 // ENUM MODO TRANSPORTE
 // ─────────────────────────────────────────────────────────────
 
@@ -162,9 +273,7 @@ fun MapScreen(
     var ubicacionActual   by remember { mutableStateOf<LatLng?>(null) }
     var rutaPoints        by remember { mutableStateOf<List<LatLng>>(emptyList()) }
     var modoTransporte    by remember { mutableStateOf(ModoTransporte.CARRO) }
-
-    // ── NUEVO: controla visibilidad de la tarjeta ─────────────
-    var tarjetaVisible by remember { mutableStateOf(true) }
+    var tarjetaVisible    by remember { mutableStateOf(true) }
 
     var textoBusqueda   by remember { mutableStateOf("") }
     var busquedaActiva  by remember { mutableStateOf(false) }
@@ -249,43 +358,33 @@ fun MapScreen(
             }
 
             lugares.forEach { lugar ->
-                var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+                // pinBitmap = null  →  mientras carga se muestra el marcador por defecto
+                var pinBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
                 LaunchedEffect(lugar.imagen_url) {
                     val url = lugar.imagen_url?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
                     try {
-                        val result = (ImageLoader(context).execute(
+                        val result = ImageLoader(context).execute(
                             ImageRequest.Builder(context)
                                 .data(url)
-                                .allowHardware(false)
-                                .memoryCachePolicy(CachePolicy.DISABLED)
-                                .diskCachePolicy(CachePolicy.DISABLED)
+                                .allowHardware(false)   // necesario para leer píxeles
+                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                .diskCachePolicy(CachePolicy.ENABLED)
+                                .size(300, 300)         // limitar resolución de descarga
                                 .build()
-                        ) as? SuccessResult)?.drawable
+                        )
 
-                        result?.let { drawable ->
-                            val size = 120
-                            val bmp  = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                            val cv   = Canvas(bmp)
-                            val p    = Paint().apply { isAntiAlias = true }
-                            cv.drawCircle(size / 2f, size / 2f, size / 2f, p)
-                            p.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-                            drawable.setBounds(0, 0, size, size)
-                            drawable.draw(cv)
-                            p.xfermode = null
-                            cv.drawCircle(
-                                size / 2f, size / 2f, size / 2f - 4f,
-                                Paint().apply {
-                                    isAntiAlias = true
-                                    style       = Paint.Style.STROKE
-                                    strokeWidth = 8f
-                                    color       = colorPorCategoriaId(lugar.categoria_id).toArgb()
-                                }
-                            )
-                            bitmap = bmp
-                        }
-                    } catch (e: Exception) {
-                        // bitmap queda null → marcador por defecto
+                        val fotoBmp = (result as? SuccessResult)
+                            ?.drawable
+                            ?.toBitmap()       // extensión de androidx.core.graphics
+                            ?: return@LaunchedEffect
+
+                        val borderColorInt = colorPorCategoriaId(lugar.categoria_id).toArgb()
+
+                        pinBitmap = crearPinBitmap(fotoBmp, borderColorInt, pinSizePx = 160)
+
+                    } catch (_: Exception) {
+                        // pinBitmap queda null → marcador predeterminado
                     }
                 }
 
@@ -293,7 +392,7 @@ fun MapScreen(
                     state   = MarkerState(LatLng(lugar.latitud, lugar.longitud)),
                     title   = lugar.nombre,
                     snippet = lugar.direccion ?: "",
-                    icon    = bitmap?.let { BitmapDescriptorFactory.fromBitmap(it) }
+                    icon    = pinBitmap?.let { BitmapDescriptorFactory.fromBitmap(it) }
                         ?: BitmapDescriptorFactory.defaultMarker(
                             when (lugar.categoria_id) {
                                 1, 3 -> BitmapDescriptorFactory.HUE_GREEN
@@ -306,7 +405,7 @@ fun MapScreen(
                     onClick = {
                         lugarSeleccionado = lugar
                         rutaPoints        = emptyList()
-                        tarjetaVisible    = true   // ← reset al seleccionar nuevo lugar
+                        tarjetaVisible    = true
                         busquedaActiva    = false
                         mostrarCercanos   = false
                         focusManager.clearFocus()
@@ -383,7 +482,7 @@ fun MapScreen(
                                         lugarSeleccionado = lugar
                                         textoBusqueda     = lugar.nombre
                                         busquedaActiva    = false
-                                        tarjetaVisible    = true  // ← reset
+                                        tarjetaVisible    = true
                                         focusManager.clearFocus()
                                         cameraState.move(
                                             CameraUpdateFactory.newLatLngZoom(
@@ -585,7 +684,7 @@ fun MapScreen(
                                             lugarSeleccionado = lugar
                                             mostrarCercanos   = false
                                             rutaPoints        = emptyList()
-                                            tarjetaVisible    = true  // ← reset
+                                            tarjetaVisible    = true
                                             cameraState.move(
                                                 CameraUpdateFactory.newLatLngZoom(
                                                     LatLng(lugar.latitud, lugar.longitud), 15f
@@ -752,7 +851,7 @@ fun MapScreen(
                     onRutaCalculada    = { points ->
                         rutaPoints = points
                         if (points.isNotEmpty()) {
-                            tarjetaVisible = false  // ← ocultar tarjeta al recibir ruta
+                            tarjetaVisible = false
                             val b = com.google.android.gms.maps.model.LatLngBounds.Builder()
                             points.forEach { b.include(it) }
                             cameraState.move(CameraUpdateFactory.newLatLngBounds(b.build(), 120))
