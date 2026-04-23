@@ -12,5 +12,6 @@ data class TouristPlace(
     val longitude: Double? = null,
     val openHour: String? = null,
     val closeHour: String? = null,
-    val manualStatus: String? = null
+    val manualStatus: String? = null,
+    val rating: Float = 0f
 )

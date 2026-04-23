@@ -12,20 +12,23 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NearMe
@@ -90,9 +93,9 @@ import kotlin.math.*
 fun distanciaMetros(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val r       = 6371000.0
     val phi1    = Math.toRadians(lat1); val phi2 = Math.toRadians(lat2)
-    val dphi    = Math.toRadians(lat2 - lat1)
-    val dlambda = Math.toRadians(lon2 - lon1)
-    val a       = sin(dphi / 2).pow(2) + cos(phi1) * cos(phi2) * sin(dlambda / 2).pow(2)
+    val dPhi    = Math.toRadians(lat2 - lat1)
+    val dLambda = Math.toRadians(lon2 - lon1)
+    val a       = sin(dPhi / 2).pow(2) + cos(phi1) * cos(phi2) * sin(dLambda / 2).pow(2)
     return r * 2 * atan2(sqrt(a), sqrt(1 - a))
 }
 
@@ -121,86 +124,57 @@ fun circuloComoPoligono(centro: LatLng, radioMetros: Double, puntos: Int = 64): 
     ))
 }
 
-// ─────────────────────────────────────────────────────────────
-// MARCADOR PERSONALIZADO — PIN CON IMAGEN
-//
-// Diseño: globo con punta inferior (tipo pin de mapa).
-//   • Fondo blanco con sombra suave
-//   • Foto perfectamente recortada en círculo dentro del globo
-//   • Borde de color según categoría
-//   • Pequeña punta triangular en la parte inferior
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Crea un Bitmap con forma de "pin de mapa":
- *  ┌──────────┐
- *  │  ╔════╗  │   ← globo blanco con sombra
- *  │  ║foto║  │
- *  │  ╚════╝  │
- *  └────┬─────┘
- *       ▼         ← punta triangular
- *
- * La imagen queda PERFECTAMENTE dentro del círculo mediante
- * un BitmapShader aplicado sobre un drawCircle, sin clipping
- * que pueda salirse.
- */
 fun crearPinBitmap(
     fotoBitmap: Bitmap,
     borderColorInt: Int,
-    pinSizePx: Int = 160      // tamaño total del pin (ancho = pinSizePx, alto = pinSizePx * 1.25)
+    pinSizePx: Int = 160
 ): Bitmap {
-    val puntaH   = (pinSizePx * 0.28f).toInt()   // altura de la punta
-    val totalH   = pinSizePx + puntaH
-    val radio    = pinSizePx / 2f
-    val borde    = (pinSizePx * 0.07f)            // grosor del borde de color
-    val sombra   = (pinSizePx * 0.06f)            // "margen" para la sombra
+    val puntaH = (pinSizePx * 0.28f).toInt()
+    val totalH = pinSizePx + puntaH
+    val radio  = pinSizePx / 2f
+    val borde  = (pinSizePx * 0.07f)
+    val sombra = (pinSizePx * 0.06f)
 
     val out = Bitmap.createBitmap(pinSizePx, totalH, Bitmap.Config.ARGB_8888)
     val cv  = Canvas(out)
 
-    // ── 1. Sombra del círculo (desplazada ligeramente hacia abajo) ──
-    val sombra_paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color   = android.graphics.Color.argb(60, 0, 0, 0)
+    val sombraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color      = android.graphics.Color.argb(60, 0, 0, 0)
         maskFilter = android.graphics.BlurMaskFilter(sombra * 2.5f, android.graphics.BlurMaskFilter.Blur.NORMAL)
     }
-    cv.drawCircle(radio, radio + sombra * 0.8f, radio - sombra * 0.5f, sombra_paint)
+    cv.drawCircle(radio, radio + sombra * 0.8f, radio - sombra * 0.5f, sombraPaint)
 
-    // ── 2. Fondo blanco del globo ──
     val fondoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
     cv.drawCircle(radio, radio, radio - sombra * 0.5f, fondoPaint)
 
-    // ── 3. Punta triangular con sombra ──
-    val puntaX  = radio
-    val puntaY  = totalH.toFloat() - 2f
+    val puntaX   = radio
+    val puntaY   = totalH.toFloat() - 2f
     val puntaIzq = radio - (pinSizePx * 0.13f)
     val puntaDer = radio + (pinSizePx * 0.13f)
     val baseY    = pinSizePx * 0.78f
 
-    // sombra de la punta
     val sombPunta = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color     = android.graphics.Color.argb(50, 0, 0, 0)
+        color      = android.graphics.Color.argb(50, 0, 0, 0)
         maskFilter = android.graphics.BlurMaskFilter(sombra * 2f, android.graphics.BlurMaskFilter.Blur.NORMAL)
     }
     val pathSombra = Path().apply {
         moveTo(puntaIzq - 2f, baseY + 2f)
-        lineTo(puntaX,        puntaY + 4f)
+        lineTo(puntaX, puntaY + 4f)
         lineTo(puntaDer + 2f, baseY + 2f)
         close()
     }
     cv.drawPath(pathSombra, sombPunta)
 
-    // punta blanca
     val pintaPunta = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
     val pathPunta  = Path().apply {
         moveTo(puntaIzq, baseY)
-        lineTo(puntaX,   puntaY)
+        lineTo(puntaX, puntaY)
         lineTo(puntaDer, baseY)
         close()
     }
     cv.drawPath(pathPunta, pintaPunta)
 
-    // ── 4. Borde de color (categoría) ──
-    val bordeR = radio - sombra * 0.5f
+    val bordeR     = radio - sombra * 0.5f
     val pintaBorde = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style       = Paint.Style.STROKE
         strokeWidth = borde
@@ -208,17 +182,15 @@ fun crearPinBitmap(
     }
     cv.drawCircle(radio, radio, bordeR - borde / 2f, pintaBorde)
 
-    // ── 5. Foto recortada en círculo — usando BitmapShader ──
-    val margen   = sombra * 0.5f + borde + (pinSizePx * 0.04f)
-    val fotoR    = radio - margen
-    val fotoBmp  = Bitmap.createScaledBitmap(fotoBitmap, (fotoR * 2).toInt(), (fotoR * 2).toInt(), true)
+    val margen  = sombra * 0.5f + borde + (pinSizePx * 0.04f)
+    val fotoR   = radio - margen
+    val fotoBmp = Bitmap.createScaledBitmap(fotoBitmap, (fotoR * 2).toInt(), (fotoR * 2).toInt(), true)
 
     val shader = android.graphics.BitmapShader(
         fotoBmp,
         android.graphics.Shader.TileMode.CLAMP,
         android.graphics.Shader.TileMode.CLAMP
     )
-    // El shader dibuja desde (0,0); necesitamos centrarlo en (radio, radio)
     val matrix = android.graphics.Matrix()
     matrix.setTranslate(radio - fotoR, radio - fotoR)
     shader.setLocalMatrix(matrix)
@@ -239,7 +211,7 @@ enum class ModoTransporte(
     val icon: ImageVector
 ) {
     CARRO("driving", "Carro", Icons.Default.DirectionsCar),
-    CAMINANDO("walking", "A pie", Icons.Default.DirectionsWalk)
+    CAMINANDO("walking", "A pie", Icons.AutoMirrored.Filled.DirectionsWalk)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -271,6 +243,10 @@ fun MapScreen(
     var rutaPoints        by remember { mutableStateOf<List<LatLng>>(emptyList()) }
     var modoTransporte    by remember { mutableStateOf(ModoTransporte.CARRO) }
     var tarjetaVisible    by remember { mutableStateOf(true) }
+
+    var distanciaRuta  by remember { mutableStateOf<String?>(null) }
+    var duracionRuta   by remember { mutableStateOf<String?>(null) }
+    var modoRutaActual by remember { mutableStateOf(ModoTransporte.CARRO) }
 
     var textoBusqueda   by remember { mutableStateOf("") }
     var busquedaActiva  by remember { mutableStateOf(false) }
@@ -324,7 +300,6 @@ fun MapScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
 
-        // ── Mapa ─────────────────────────────────────────────
         GoogleMap(
             modifier                = Modifier.fillMaxSize(),
             cameraPositionState     = cameraState,
@@ -355,7 +330,6 @@ fun MapScreen(
             }
 
             lugares.forEach { lugar ->
-                // pinBitmap = null  →  mientras carga se muestra el marcador por defecto
                 var pinBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
                 LaunchedEffect(lugar.imagen_url) {
@@ -364,25 +338,17 @@ fun MapScreen(
                         val result = ImageLoader(context).execute(
                             ImageRequest.Builder(context)
                                 .data(url)
-                                .allowHardware(false)   // necesario para leer píxeles
+                                .allowHardware(false)
                                 .memoryCachePolicy(CachePolicy.ENABLED)
                                 .diskCachePolicy(CachePolicy.ENABLED)
-                                .size(300, 300)         // limitar resolución de descarga
+                                .size(300, 300)
                                 .build()
                         )
-
-                        val fotoBmp = (result as? SuccessResult)
-                            ?.drawable
-                            ?.toBitmap()       // extensión de androidx.core.graphics
+                        val fotoBmp = (result as? SuccessResult)?.drawable?.toBitmap()
                             ?: return@LaunchedEffect
-
                         val borderColorInt = colorPorCategoriaId(lugar.categoria_id).toArgb()
-
                         pinBitmap = crearPinBitmap(fotoBmp, borderColorInt, pinSizePx = 160)
-
-                    } catch (_: Exception) {
-                        // pinBitmap queda null → marcador predeterminado
-                    }
+                    } catch (_: Exception) { }
                 }
 
                 Marker(
@@ -402,6 +368,8 @@ fun MapScreen(
                     onClick = {
                         lugarSeleccionado = lugar
                         rutaPoints        = emptyList()
+                        distanciaRuta     = null
+                        duracionRuta      = null
                         tarjetaVisible    = true
                         busquedaActiva    = false
                         mostrarCercanos   = false
@@ -642,7 +610,7 @@ fun MapScreen(
             }
         }
 
-        // ── Panel Cerca de mí ─────────────────────────────────
+        // ── Panel Cerca de mí ──────────────────────────────────
         if (mostrarCercanos && lugarSeleccionado == null) {
             Box(
                 modifier = Modifier
@@ -681,6 +649,8 @@ fun MapScreen(
                                             lugarSeleccionado = lugar
                                             mostrarCercanos   = false
                                             rutaPoints        = emptyList()
+                                            distanciaRuta     = null
+                                            duracionRuta      = null
                                             tarjetaVisible    = true
                                             cameraState.move(
                                                 CameraUpdateFactory.newLatLngZoom(
@@ -723,13 +693,16 @@ fun MapScreen(
         }
 
         // ── Botón mi ubicación ────────────────────────────────
+        val bottomPadding = when {
+            lugarSeleccionado != null && tarjetaVisible -> 360.dp
+            rutaPoints.isNotEmpty() && !tarjetaVisible  -> 180.dp
+            mostrarCercanos                             -> 320.dp
+            else                                        -> 32.dp
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(
-                    end    = 16.dp,
-                    bottom = if (lugarSeleccionado != null && tarjetaVisible || mostrarCercanos) 320.dp else 32.dp
-                )
+                .padding(end = 16.dp, bottom = bottomPadding)
         ) {
             Box(
                 modifier = Modifier
@@ -749,75 +722,143 @@ fun MapScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Default.MyLocation, "Mi ubicacion",
+                    Icons.Default.MyLocation, "Mi ubicación",
                     tint     = if (tienePermiso) Color(0xFF1976D2) else Color.Gray,
                     modifier = Modifier.size(22.dp)
                 )
             }
         }
 
-        // ── Snackbar error ────────────────────────────────────
         error?.let { msg ->
-            Snackbar(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
-            ) { Text(msg) }
+            Snackbar(modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
+                Text(msg)
+            }
         }
 
-        // ── FAB flotante (visible cuando tarjeta está oculta y hay ruta) ──
+        // ── MINI PANEL DE RUTA ────────────────────────────────
         lugarSeleccionado?.let { lugar ->
             AnimatedVisibility(
                 visible  = !tarjetaVisible && rutaPoints.isNotEmpty(),
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 16.dp, bottom = 32.dp)
+                    .align(Alignment.BottomCenter)
                     .navigationBarsPadding(),
                 enter = fadeIn() + slideInVertically(initialOffsetY = { it }),
                 exit  = fadeOut() + slideOutVertically(targetOffsetY = { it })
             ) {
                 Surface(
-                    shape           = RoundedCornerShape(16.dp),
+                    shape           = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                     color           = Color.White,
-                    shadowElevation = 10.dp,
-                    modifier        = Modifier.clickable { tarjetaVisible = true }
+                    shadowElevation = 20.dp,
+                    modifier        = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier          = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        Box(
-                            modifier         = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF1B4332)),
-                            contentAlignment = Alignment.Center
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        Row(
+                            modifier              = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment     = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Default.Place, null,
-                                tint     = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier         = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(colorPorCategoriaId(lugar.categoria_id).copy(alpha = 0.15f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Place, null,
+                                        tint     = colorPorCategoriaId(lugar.categoria_id),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(lugar.nombre, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.Black)
+                                    lugar.direccion?.let { Text(it, fontSize = 11.sp, color = Color.Gray) }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFF5F5F5))
+                                    .clickable {
+                                        rutaPoints     = emptyList()
+                                        distanciaRuta  = null
+                                        duracionRuta   = null
+                                        tarjetaVisible = true
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Close, null, tint = Color.Gray, modifier = Modifier.size(16.dp))
+                            }
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                lugar.nombre,
-                                fontWeight = FontWeight.Bold,
-                                fontSize   = 13.sp,
-                                color      = Color.Black
-                            )
-                            Text(
-                                "Ver detalles",
-                                fontSize   = 11.sp,
-                                color      = Color(0xFF1B4332),
-                                fontWeight = FontWeight.SemiBold
-                            )
+
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = Color(0xFFF0F0F0))
+                        Spacer(Modifier.height(14.dp))
+
+                        Row(
+                            modifier              = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape    = RoundedCornerShape(14.dp),
+                                color    = Color(0xFF1B4332),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier            = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        imageVector = if (modoRutaActual == ModoTransporte.CARRO)
+                                            Icons.Default.DirectionsCar
+                                        else
+                                            Icons.AutoMirrored.Filled.DirectionsWalk,
+                                        contentDescription = null,
+                                        tint     = Color.White.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(duracionRuta ?: "--", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("tiempo estimado", fontSize = 10.sp, color = Color.White.copy(alpha = 0.65f))
+                                }
+                            }
+                            Surface(
+                                shape    = RoundedCornerShape(14.dp),
+                                color    = Color(0xFFF1F8E9),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier            = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        Icons.Default.Place, null,
+                                        tint     = Color(0xFF1B4332).copy(alpha = 0.7f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(distanciaRuta ?: "--", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1B4332))
+                                    Text("distancia", fontSize = 10.sp, color = Color(0xFF1B4332).copy(alpha = 0.65f))
+                                }
+                            }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            Icons.Default.KeyboardArrowUp, null,
-                            tint     = Color.Gray,
-                            modifier = Modifier.size(18.dp)
-                        )
+
+                        Spacer(Modifier.height(12.dp))
+
+                        OutlinedButton(
+                            onClick  = { tarjetaVisible = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape    = RoundedCornerShape(12.dp),
+                            colors   = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF1B4332)),
+                            border   = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF1B4332))
+                        ) {
+                            Icon(Icons.Default.KeyboardArrowUp, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Ver detalles del lugar", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
+                        }
                     }
                 }
             }
@@ -841,12 +882,17 @@ fun MapScreen(
                     onCerrar           = {
                         lugarSeleccionado = null
                         rutaPoints        = emptyList()
+                        distanciaRuta     = null
+                        duracionRuta      = null
                         tarjetaVisible    = true
                     },
                     favoritosViewModel = favoritosViewModel,
                     onVerDetalle       = { navController?.navigate("detalle/${lugar.id}") },
-                    onRutaCalculada    = { points ->
-                        rutaPoints = points
+                    onRutaCalculada    = { points, distancia, duracion, modo ->
+                        rutaPoints     = points
+                        distanciaRuta  = distancia
+                        duracionRuta   = duracion
+                        modoRutaActual = modo
                         if (points.isNotEmpty()) {
                             tarjetaVisible = false
                             val b = com.google.android.gms.maps.model.LatLngBounds.Builder()
@@ -864,24 +910,22 @@ fun MapScreen(
 // TARJETA DEL LUGAR
 // ─────────────────────────────────────────────────────────────
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TarjetaLugarApi(
     lugar: Lugar,
     onCerrar: () -> Unit,
-    favoritosViewModel: TouristPlacesViewModel = viewModel(),
-    modoTransporte: ModoTransporte             = ModoTransporte.CARRO,
-    onModoChanged: (ModoTransporte) -> Unit    = {},
-    onVerDetalle: () -> Unit                   = {},
-    onRutaCalculada: (List<LatLng>) -> Unit    = {}
+    favoritosViewModel: TouristPlacesViewModel              = viewModel(),
+    modoTransporte: ModoTransporte                          = ModoTransporte.CARRO,
+    onModoChanged: (ModoTransporte) -> Unit                 = {},
+    onVerDetalle: () -> Unit                                = {},
+    onRutaCalculada: (List<LatLng>, String, String, ModoTransporte) -> Unit = { _, _, _, _ -> }
 ) {
     val context = LocalContext.current
 
     var cargandoRuta by remember { mutableStateOf(false) }
-    var distancia    by remember { mutableStateOf<String?>(null) }
-    var duracion     by remember { mutableStateOf<String?>(null) }
     var errorRuta    by remember { mutableStateOf<String?>(null) }
     var imagenes     by remember { mutableStateOf<List<String>>(emptyList()) }
-    var paginaActual by remember { mutableIntStateOf(0) }
 
     val favoritosIds by favoritosViewModel.favoritosIds.collectAsState()
     val esFavorito   = favoritosIds.contains(lugar.id)
@@ -889,21 +933,18 @@ fun TarjetaLugarApi(
 
     val nombreCategoria = when (lugar.categoria_id) {
         1    -> "Naturaleza"
-        2    -> "Cultura"
+        2    -> "Miradores"
         3    -> "Parques"
         4    -> "Gastronomía"
-        5    -> "Historia"
+        5    -> "Museos"
         else -> "Categoría ${lugar.categoria_id}"
     }
 
     val apiKey = "AIzaSyDnc84dNeFcOcOauzCLpJEhDL-WBb8qXE0"
 
     LaunchedEffect(lugar.id) {
-        paginaActual = 0
-        distancia    = null
-        duracion     = null
-        errorRuta    = null
-        imagenes = listOf(lugar.imagen_url ?: "").filter { it.isNotBlank() }
+        errorRuta = null
+        imagenes  = listOf(lugar.imagen_url ?: "").filter { it.isNotBlank() }
         try {
             val resultado = RetrofitClient.apiService.obtenerImagenesLugar(lugar.id).await()
                 .map { it.imagen_url }
@@ -912,22 +953,15 @@ fun TarjetaLugarApi(
         } catch (_: Exception) { }
     }
 
-    LaunchedEffect(modoTransporte) {
-        if (distancia != null) {
-            distancia = null; duracion = null; onRutaCalculada(emptyList())
-        }
-    }
-
     val listaImagenes = if (imagenes.isEmpty()) listOf(lugar.imagen_url ?: "") else imagenes
+
+    val pagerState = rememberPagerState(pageCount = { listaImagenes.size })
 
     fun solicitarRuta() {
         if (ContextCompat.checkSelfPermission(
                 context, Manifest.permission.ACCESS_FINE_LOCATION
             ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            errorRuta = "Se necesita permiso de ubicación"
-            return
-        }
+        ) { errorRuta = "Se necesita permiso de ubicación"; return }
 
         cargandoRuta = true; errorRuta = null
 
@@ -951,12 +985,13 @@ fun TarjetaLugarApi(
                         )
                         withContext(Dispatchers.Main) {
                             if (response.status == "OK" && response.routes.isNotEmpty()) {
-                                val leg      = response.routes[0].legs[0]
-                                distancia    = leg.distance.text
-                                duracion     = leg.duration.text
+                                val leg = response.routes[0].legs[0]
                                 cargandoRuta = false
                                 onRutaCalculada(
-                                    PolyUtil.decode(response.routes[0].overview_polyline.points)
+                                    PolyUtil.decode(response.routes[0].overview_polyline.points),
+                                    leg.distance.text,
+                                    leg.duration.text,
+                                    modoTransporte
                                 )
                             } else {
                                 cargandoRuta = false
@@ -985,55 +1020,59 @@ fun TarjetaLugarApi(
     ) {
         LazyColumn {
             item {
-                // ── Carrusel ──────────────────────────────────
                 Box {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(listaImagenes.getOrNull(paginaActual) ?: "")
-                            .memoryCachePolicy(CachePolicy.DISABLED)
-                            .diskCachePolicy(CachePolicy.DISABLED)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = lugar.nombre,
-                        contentScale       = ContentScale.Crop,
-                        modifier           = Modifier
+                    HorizontalPager(
+                        state    = pagerState,
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .height(160.dp)
-                            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                    )
+                            .height(180.dp)
+                    ) { page ->
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(listaImagenes.getOrNull(page) ?: "")
+                                .memoryCachePolicy(CachePolicy.DISABLED)
+                                .diskCachePolicy(CachePolicy.DISABLED)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = lugar.nombre,
+                            contentScale       = ContentScale.Crop,
+                            modifier           = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                        )
+                    }
 
-                    if (paginaActual > 0) Box(
-                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp)
-                            .size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f))
-                            .clickable { paginaActual-- },
-                        contentAlignment = Alignment.Center
-                    ) { Text("‹", fontSize = 20.sp, color = Color.White) }
-
-                    if (paginaActual < listaImagenes.size - 1) Box(
-                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)
-                            .size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f))
-                            .clickable { paginaActual++ },
-                        contentAlignment = Alignment.Center
-                    ) { Text("›", fontSize = 20.sp, color = Color.White) }
-
+                    // Botón cerrar
                     Box(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(32.dp)
-                            .clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f))
                             .clickable { onCerrar() },
                         contentAlignment = Alignment.Center
                     ) { Text("✕", fontSize = 14.sp, color = Color.White) }
 
+                    // Botón favorito
                     Box(
-                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp).size(32.dp)
-                            .clip(CircleShape).background(Color.White.copy(alpha = 0.9f))
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp)
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.9f))
                             .clickable {
                                 if (uid != null) favoritosViewModel.toggleFavorito(uid, lugar.id)
                             },
                         contentAlignment = Alignment.Center
                     ) { Text(if (esFavorito) "❤️" else "🤍", fontSize = 16.sp) }
 
+                    // Badge categoría
                     Box(
-                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(12.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(colorPorCategoriaId(lugar.categoria_id))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1041,27 +1080,33 @@ fun TarjetaLugarApi(
                         Text(nombreCategoria, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    if (listaImagenes.size > 1) Row(
-                        modifier              = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listaImagenes.forEachIndexed { i, _ ->
-                            Box(
-                                modifier = Modifier
-                                    .size(if (i == paginaActual) 8.dp else 6.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (i == paginaActual) Color.White
-                                        else Color.White.copy(alpha = 0.5f)
-                                    )
-                            )
+                    // Indicadores de página (puntos)
+                    if (listaImagenes.size > 1) {
+                        Row(
+                            modifier              = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment     = Alignment.CenterVertically
+                        ) {
+                            listaImagenes.forEachIndexed { i, _ ->
+                                val esActual = i == pagerState.currentPage
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (esActual) 8.dp else 5.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (esActual) Color.White
+                                            else Color.White.copy(alpha = 0.5f)
+                                        )
+                                )
+                            }
                         }
                     }
                 }
             }
 
             item {
-                // ── Info + botones ────────────────────────────
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
 
                     Text(lugar.nombre, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.Black)
@@ -1069,7 +1114,7 @@ fun TarjetaLugarApi(
                         Text(it, fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 2.dp))
                     }
 
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     Row(
                         modifier              = Modifier.fillMaxWidth(),
@@ -1082,22 +1127,20 @@ fun TarjetaLugarApi(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (seleccionado) Color(0xFF1B4332) else Color(0xFFF5F5F5))
-                                    .clickable {
-                                        onModoChanged(modo)
-                                        distancia = null; duracion = null
-                                        onRutaCalculada(emptyList())
-                                    }
-                                    .padding(vertical = 8.dp),
+                                    .clickable { onModoChanged(modo) }
+                                    .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(
                                         modo.icon, null,
                                         tint     = if (seleccionado) Color.White else Color.Gray,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
+                                    Spacer(Modifier.height(3.dp))
                                     Text(
-                                        modo.label, fontSize = 10.sp,
+                                        modo.label,
+                                        fontSize   = 11.sp,
                                         color      = if (seleccionado) Color.White else Color.Gray,
                                         fontWeight = if (seleccionado) FontWeight.Bold else FontWeight.Normal
                                     )
@@ -1106,32 +1149,7 @@ fun TarjetaLugarApi(
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
-
-                    if (distancia != null && duracion != null) {
-                        Surface(
-                            shape    = RoundedCornerShape(10.dp),
-                            color    = Color(0xFFF1F8E9),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier              = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("🕐", fontSize = 18.sp)
-                                    Text(duracion!!, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1B4332))
-                                    Text("tiempo", fontSize = 11.sp, color = Color.Gray)
-                                }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("📍", fontSize = 18.sp)
-                                    Text(distancia!!, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1B4332))
-                                    Text("distancia", fontSize = 11.sp, color = Color.Gray)
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    }
+                    Spacer(Modifier.height(12.dp))
 
                     errorRuta?.let {
                         Text(it, fontSize = 12.sp, color = Color(0xFFE53935), modifier = Modifier.padding(bottom = 8.dp))
@@ -1147,8 +1165,17 @@ fun TarjetaLugarApi(
                         if (cargandoRuta) {
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("Calculando...", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
+                            Text("Calculando ruta...", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
                         } else {
+                            Icon(
+                                if (modoTransporte == ModoTransporte.CARRO)
+                                    Icons.Default.DirectionsCar
+                                else
+                                    Icons.AutoMirrored.Filled.DirectionsWalk,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Text("Cómo llegar", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
                         }
                     }
@@ -1166,9 +1193,7 @@ fun TarjetaLugarApi(
                     }
 
                     Spacer(Modifier.height(12.dp))
-
                     HorizontalDivider(color = Color(0xFFF0F0F0))
-
                     Spacer(Modifier.height(8.dp))
 
                     Text(
