@@ -46,10 +46,10 @@ private fun strengthColorReg(score: Int) = when (score) {
 }
 
 private fun strengthLabelReg(score: Int) = when (score) {
-    1 -> "Débil"
-    2 -> "Regular"
-    3 -> "Buena"
-    4 -> "Fuerte"
+    1    -> "Débil"
+    2    -> "Regular"
+    3    -> "Buena"
+    4    -> "Fuerte"
     else -> ""
 }
 
@@ -91,9 +91,9 @@ private fun PasswordStrengthBarReg(password: String) {
 
         if (score > 0) {
             Text(
-                text = "Seguridad: ${strengthLabelReg(score)}",
-                fontSize = 12.sp,
-                color = color,
+                text       = "Seguridad: ${strengthLabelReg(score)}",
+                fontSize   = 12.sp,
+                color      = color,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -118,9 +118,9 @@ private fun PasswordStrengthBarReg(password: String) {
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = label,
-                            fontSize = 11.sp,
-                            color = if (met) Color(0xFF1B4332) else Color(0xFF6B7280),
+                            text       = label,
+                            fontSize   = 11.sp,
+                            color      = if (met) Color(0xFF1B4332) else Color(0xFF6B7280),
                             fontWeight = if (met) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
@@ -130,7 +130,7 @@ private fun PasswordStrengthBarReg(password: String) {
     }
 }
 
-// ─── Campo reutilizable (mismo estilo que Login) ─────────────────────────────
+// ─── Campo reutilizable ──────────────────────────────────────────────────────
 
 @Composable
 private fun RegisterTextField(
@@ -144,28 +144,27 @@ private fun RegisterTextField(
     supportingText: String? = null
 ) {
     OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = keyboardOptions,
+        value                = value,
+        onValueChange        = onValueChange,
+        label                = { Text(label) },
+        singleLine           = true,
+        keyboardOptions      = keyboardOptions,
         visualTransformation = visualTransformation,
-        trailingIcon = trailingIcon,
-        isError = isError,
-        supportingText = if (supportingText != null) {
-            { Text(supportingText, fontSize = 11.sp, color = Color(0xFFE53935)) }
+        trailingIcon         = trailingIcon,
+        isError              = isError,
+        supportingText       = if (supportingText != null) {
+            { Text(supportingText, fontSize = 11.sp, color = Color(0xFFD32F2F)) }
         } else null,
-        modifier = Modifier.fillMaxWidth(),
-        textStyle = LocalTextStyle.current.copy(color = Color.Black),
-        colors = OutlinedTextFieldDefaults.colors(
+        modifier  = Modifier.fillMaxWidth(),
+        colors    = OutlinedTextFieldDefaults.colors(
             focusedTextColor     = Color.Black,
             unfocusedTextColor   = Color.Black,
             cursorColor          = Color(0xFF50C878),
             focusedBorderColor   = Color(0xFF50C878),
             unfocusedBorderColor = Color.Gray,
             focusedLabelColor    = Color(0xFF50C878),
-            errorBorderColor     = Color(0xFFE53935),
-            errorLabelColor      = Color(0xFFE53935)
+            errorBorderColor     = Color(0xFFD32F2F),
+            errorLabelColor      = Color(0xFFD32F2F)
         )
     )
 }
@@ -180,6 +179,7 @@ fun RegisterScreen(
 ) {
     val greenPrimary = Color(0xFF50C878)
     val blueAccent   = Color(0xFF2E8B57)
+    val errorRed     = Color(0xFFD32F2F)
 
     var name            by remember { mutableStateOf("") }
     var email           by remember { mutableStateOf("") }
@@ -189,9 +189,11 @@ fun RegisterScreen(
     var passwordVisible        by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
 
+    // Error general (viene de Firebase, ya traducido)
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading    by remember { mutableStateOf(false) }
 
+    // Errores por campo (validación local)
     var nameError  by remember { mutableStateOf<String?>(null) }
     var emailError by remember { mutableStateOf<String?>(null) }
     var passError  by remember { mutableStateOf<String?>(null) }
@@ -199,17 +201,18 @@ fun RegisterScreen(
 
     val passwordScore = calcStrengthReg(password)
 
+    // ── Validación local antes de llamar a Firebase ───────────────────────────
     fun validate(): Boolean {
-        nameError  = if (name.isBlank()) "Ingresa tu nombre" else null
+        nameError = if (name.isBlank()) "Ingresa tu nombre completo" else null
         emailError = when {
-            email.isBlank() -> "Ingresa tu correo"
-            !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() -> "Correo no válido"
+            email.isBlank() -> "Ingresa tu correo electrónico"
+            !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() -> "El correo no tiene un formato válido"
             else -> null
         }
         passError = when {
             password.isBlank()  -> "Ingresa una contraseña"
-            password.length < 8 -> "Mínimo 8 caracteres"
-            passwordScore < 3   -> "La contraseña es muy débil"
+            password.length < 8 -> "La contraseña debe tener al menos 8 caracteres"
+            passwordScore < 3   -> "La contraseña es muy débil. Agrega mayúsculas, números o símbolos"
             else -> null
         }
         confError = when {
@@ -217,7 +220,8 @@ fun RegisterScreen(
             confirmPassword != password -> "Las contraseñas no coinciden"
             else -> null
         }
-        return nameError == null && emailError == null && passError == null && confError == null
+        return nameError == null && emailError == null &&
+                passError == null && confError == null
     }
 
     Box(
@@ -234,53 +238,64 @@ fun RegisterScreen(
                 .padding(24.dp)
         ) {
 
-            // Logo — igual que Login
+            // ── Logo ──────────────────────────────────────────────────────────
             Image(
-                painter = painterResource(id = R.drawable.profile),
-                contentDescription = "App Logo",
-                modifier = Modifier
+                painter            = painterResource(id = R.drawable.profile),
+                contentDescription = "Logo TourismApp",
+                modifier           = Modifier
                     .size(120.dp)
                     .padding(bottom = 16.dp)
             )
 
-            // Título — igual que Login
             Text(
-                text = "Crear cuenta",
-                fontSize = 28.sp,
+                text       = "Crear cuenta",
+                fontSize   = 28.sp,
                 fontWeight = FontWeight.Bold,
-                color = greenPrimary
+                color      = greenPrimary
             )
 
             Spacer(Modifier.height(24.dp))
 
-            // Nombre
+            // ── Nombre ────────────────────────────────────────────────────────
             RegisterTextField(
-                value = name,
-                onValueChange = { name = it; nameError = null },
-                label = "Nombre completo",
-                isError = nameError != null,
+                value         = name,
+                onValueChange = {
+                    name      = it
+                    nameError = null
+                    errorMessage = null
+                },
+                label         = "Nombre completo",
+                isError       = nameError != null,
                 supportingText = nameError
             )
 
             Spacer(Modifier.height(12.dp))
 
-            // Email
+            // ── Email ─────────────────────────────────────────────────────────
             RegisterTextField(
-                value = email,
-                onValueChange = { email = it; emailError = null },
-                label = "Correo electrónico",
+                value         = email,
+                onValueChange = {
+                    email      = it
+                    emailError = null
+                    errorMessage = null
+                },
+                label           = "Correo electrónico",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                isError = emailError != null,
-                supportingText = emailError
+                isError         = emailError != null,
+                supportingText  = emailError
             )
 
             Spacer(Modifier.height(12.dp))
 
-            // Contraseña
+            // ── Contraseña ────────────────────────────────────────────────────
             RegisterTextField(
-                value = password,
-                onValueChange = { password = it; passError = null },
-                label = "Contraseña",
+                value         = password,
+                onValueChange = {
+                    password  = it
+                    passError = null
+                    errorMessage = null
+                },
+                label           = "Contraseña",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = if (passwordVisible)
                     VisualTransformation.None else PasswordVisualTransformation(),
@@ -289,24 +304,28 @@ fun RegisterScreen(
                         Icon(
                             imageVector = if (passwordVisible)
                                 Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                            contentDescription = null
+                            contentDescription = "Mostrar contraseña"
                         )
                     }
                 },
-                isError = passError != null,
+                isError        = passError != null,
                 supportingText = passError
             )
 
-            // Barra de seguridad
+            // Barra de seguridad de contraseña
             PasswordStrengthBarReg(password)
 
             Spacer(Modifier.height(12.dp))
 
-            // Confirmar contraseña
+            // ── Confirmar contraseña ──────────────────────────────────────────
             RegisterTextField(
-                value = confirmPassword,
-                onValueChange = { confirmPassword = it; confError = null },
-                label = "Confirmar contraseña",
+                value         = confirmPassword,
+                onValueChange = {
+                    confirmPassword = it
+                    confError       = null
+                    errorMessage    = null
+                },
+                label           = "Confirmar contraseña",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = if (confirmPasswordVisible)
                     VisualTransformation.None else PasswordVisualTransformation(),
@@ -315,58 +334,74 @@ fun RegisterScreen(
                         Icon(
                             imageVector = if (confirmPasswordVisible)
                                 Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                            contentDescription = null
+                            contentDescription = "Mostrar confirmación"
                         )
                     }
                 },
-                isError = confError != null,
+                isError        = confError != null,
                 supportingText = confError
             )
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // Error general
-            errorMessage?.let {
-                Text(
-                    text = it,
-                    color = Color(0xFFE53935),
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
+            // ── Error general de Firebase (Card visual) ───────────────────────
+            errorMessage?.let { msg ->
+                Card(
+                    colors   = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                    shape    = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Text(
+                        text     = msg,
+                        color    = errorRed,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
             }
 
             Spacer(Modifier.height(8.dp))
 
-            // Botón — igual que Login
+            // ── Botón Registrarse ─────────────────────────────────────────────
             Button(
-                onClick = {
+                enabled  = !isLoading,
+                onClick  = {
                     if (validate()) {
-                        isLoading = true
+                        isLoading    = true
+                        errorMessage = null
                         authViewModel.registerUser(name, email, password) { success, error ->
                             isLoading = false
-                            if (success) onRegisterSuccess()
-                            else errorMessage = error ?: "Error al registrar"
+                            if (success) {
+                                onRegisterSuccess()
+                            } else {
+                                // El error ya llega traducido desde AuthViewModel
+                                errorMessage = error ?: "Error al registrar. Inténtalo de nuevo."
+                            }
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = greenPrimary),
-                shape = RoundedCornerShape(30.dp),
+                colors   = ButtonDefaults.buttonColors(
+                    containerColor         = greenPrimary,
+                    disabledContainerColor = greenPrimary.copy(alpha = 0.5f)
+                ),
+                shape    = RoundedCornerShape(30.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(55.dp),
-                enabled = !isLoading
+                    .height(55.dp)
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color       = Color.White,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(24.dp)
+                        modifier    = Modifier.size(24.dp)
                     )
                 } else {
                     Text(
-                        text = "Registrarse",
-                        color = Color.White,
-                        fontSize = 16.sp,
+                        text       = "Registrarse",
+                        color      = Color.White,
+                        fontSize   = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -374,12 +409,12 @@ fun RegisterScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // Link a login — igual que Login
+            // ── Link a login ──────────────────────────────────────────────────
             TextButton(onClick = onNavigateToLogin) {
                 Text(
-                    text = "¿Ya tienes cuenta? Inicia sesión",
-                    color = blueAccent,
-                    fontSize = 14.sp,
+                    text       = "¿Ya tienes cuenta? Inicia sesión",
+                    color      = blueAccent,
+                    fontSize   = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }

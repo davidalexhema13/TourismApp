@@ -15,6 +15,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "398207400131-vihblde2mdqtjtr634skc7ei6hii35ai.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.turismomedellin.tourismapp",
+            "certificate_hash": "2110500314e942c107a26b3c97b996dd08ff9c8c"
+          }
+        },
+        {
           "client_id": "398207400131-sn5lr3ckpvl421lo3r55789pj99smfia.apps.googleusercontent.com",
           "client_type": 3
         }

@@ -5,7 +5,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 object RetrofitClient {
 
-    private const val BASE_URL = "http://192.168.40.5:8000/"
+    private const val BASE_URL = "http://192.168.40.8:8000/"
     // En casa: "http://192.168.40.8:8000/    o http://192.168.40.5:8000/"
     // en sena http://10.1.101.221:8000/
     val apiService: ApiService by lazy {

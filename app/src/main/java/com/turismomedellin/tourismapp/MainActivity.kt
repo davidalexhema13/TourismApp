@@ -1,4 +1,5 @@
 package com.turismomedellin.tourismapp
+
 import com.turismomedellin.tourismapp.ui.ExploreMedellinScreen
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,6 +13,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.turismomedellin.tourismapp.ui.FavoritosScreen
 import com.turismomedellin.tourismapp.ui.HomeScreen
 import com.turismomedellin.tourismapp.ui.LoginScreen
@@ -41,46 +43,58 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppNavigation() {
     val navController = rememberNavController()
-    val authViewModel = AuthViewModel()
+    val authViewModel: AuthViewModel = viewModel()
     val touristPlacesViewModel: TouristPlacesViewModel = viewModel()
 
+    // ✅ Si ya hay sesión activa, arranca en "home" directamente
+    val startDestination = if (FirebaseAuth.getInstance().currentUser != null) "home" else "login"
+
     NavHost(
-        navController = navController,
-        startDestination = "login"
+        navController    = navController,
+        startDestination = startDestination
     ) {
         composable("login") {
             LoginScreen(
-                onLoginSuccess = { navController.navigate("home") },
-                onNavigateToRegister = { navController.navigate("register") }
+                onLoginSuccess       = {
+                    navController.navigate("home") {
+                        popUpTo("login") { inclusive = true } // limpia el back stack
+                    }
+                },
+                onNavigateToRegister = { navController.navigate("register") },
+                authViewModel        = authViewModel
             )
         }
 
         composable("register") {
             RegisterScreen(
-                onRegisterSuccess = { navController.navigate("login") },
+                onRegisterSuccess = {
+                    navController.navigate("login") {
+                        popUpTo("register") { inclusive = true }
+                    }
+                },
                 onNavigateToLogin = { navController.navigate("login") }
             )
         }
 
         composable("home") {
             HomeScreen(
-                onExplorar = { navController.navigate("map") },
+                onExplorar  = { navController.navigate("map") },
                 onFavoritos = { navController.navigate("favoritos") },
-                onPerfil = { navController.navigate("profile") }
+                onPerfil    = { navController.navigate("profile") }
             )
         }
 
         composable("profile") {
             ProfileScreen(
-                authViewModel = authViewModel,
-                onLogout = {
+                authViewModel       = authViewModel,
+                onLogout            = {
                     navController.navigate("login") {
-                        popUpTo("home") { inclusive = true }
+                        popUpTo(0) { inclusive = true } // limpia TODO el back stack
                     }
                 },
-                onViewMap = { navController.navigate("map") },
-                onAdminClick = { navController.navigate("admin") },
-                onExploreClick = { navController.navigate("explore") },
+                onViewMap           = { navController.navigate("map") },
+                onAdminClick        = { navController.navigate("admin") },
+                onExploreClick      = { navController.navigate("explore") },
                 onPlacesStatusClick = { navController.navigate("map") }
             )
         }
@@ -95,15 +109,14 @@ fun AppNavigation() {
 
         composable("explore") {
             ExploreMedellinScreen(
-                viewModel = touristPlacesViewModel,
+                viewModel     = touristPlacesViewModel,
                 navController = navController
             )
         }
 
-        // ✅ Pantalla de favoritos conectada
         composable("favoritos") {
             FavoritosScreen(
-                onBack = { navController.popBackStack() },
+                onBack    = { navController.popBackStack() },
                 viewModel = touristPlacesViewModel
             )
         }

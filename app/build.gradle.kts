@@ -57,6 +57,13 @@ android {
 }
 
 dependencies {
+
+    implementation("com.google.firebase:firebase-auth-ktx")
+    implementation("com.google.firebase:firebase-firestore-ktx")
+    implementation("com.google.android.gms:play-services-auth:21.0.0")
+
+    // reCAPTCHA Enterprise (para proteger email/password también)
+    implementation("com.google.android.recaptcha:recaptcha:18.6.1")
     // 🔐 reCAPTCHA
     implementation("com.google.android.gms:play-services-recaptcha:16.0.1")
 

@@ -215,6 +215,15 @@ enum class ModoTransporte(
 }
 
 // ─────────────────────────────────────────────────────────────
+// COLORES POR MODO TRANSPORTE
+// ─────────────────────────────────────────────────────────────
+
+private val colorActivoCarro    = Color(0xFF1565C0) // Azul
+private val colorActivoCaminar  = Color(0xFFE65100) // Naranja oscuro
+private val colorInactivo       = Color(0xFFF0F0F0)
+private val colorTextoInactivo  = Color(0xFF9E9E9E)
+
+// ─────────────────────────────────────────────────────────────
 // MAPA PRINCIPAL
 // ─────────────────────────────────────────────────────────────
 
@@ -887,7 +896,6 @@ fun MapScreen(
                         tarjetaVisible    = true
                     },
                     favoritosViewModel = favoritosViewModel,
-                    onVerDetalle       = { navController?.navigate("detalle/${lugar.id}") },
                     onRutaCalculada    = { points, distancia, duracion, modo ->
                         rutaPoints     = points
                         distanciaRuta  = distancia
@@ -915,10 +923,9 @@ fun MapScreen(
 fun TarjetaLugarApi(
     lugar: Lugar,
     onCerrar: () -> Unit,
-    favoritosViewModel: TouristPlacesViewModel              = viewModel(),
-    modoTransporte: ModoTransporte                          = ModoTransporte.CARRO,
-    onModoChanged: (ModoTransporte) -> Unit                 = {},
-    onVerDetalle: () -> Unit                                = {},
+    favoritosViewModel: TouristPlacesViewModel                      = viewModel(),
+    modoTransporte: ModoTransporte                                  = ModoTransporte.CARRO,
+    onModoChanged: (ModoTransporte) -> Unit                         = {},
     onRutaCalculada: (List<LatLng>, String, String, ModoTransporte) -> Unit = { _, _, _, _ -> }
 ) {
     val context = LocalContext.current
@@ -954,8 +961,7 @@ fun TarjetaLugarApi(
     }
 
     val listaImagenes = if (imagenes.isEmpty()) listOf(lugar.imagen_url ?: "") else imagenes
-
-    val pagerState = rememberPagerState(pageCount = { listaImagenes.size })
+    val pagerState    = rememberPagerState(pageCount = { listaImagenes.size })
 
     fun solicitarRuta() {
         if (ContextCompat.checkSelfPermission(
@@ -1019,13 +1025,12 @@ fun TarjetaLugarApi(
         modifier        = Modifier.fillMaxWidth()
     ) {
         LazyColumn {
+            // ── Imagen con pager ──────────────────────────────
             item {
                 Box {
                     HorizontalPager(
                         state    = pagerState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp)
+                        modifier = Modifier.fillMaxWidth().height(180.dp)
                     ) { page ->
                         AsyncImage(
                             model = ImageRequest.Builder(context)
@@ -1080,7 +1085,7 @@ fun TarjetaLugarApi(
                         Text(nombreCategoria, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    // Indicadores de página (puntos)
+                    // Indicadores de página
                     if (listaImagenes.size > 1) {
                         Row(
                             modifier              = Modifier
@@ -1106,42 +1111,56 @@ fun TarjetaLugarApi(
                 }
             }
 
+            // ── Info + acciones ───────────────────────────────
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
 
                     Text(lugar.nombre, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.Black)
+
                     lugar.direccion?.let {
                         Text(it, fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 2.dp))
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    lugar.descripcion?.takeIf { it.isNotBlank() }?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(it, fontSize = 13.sp, color = Color(0xFF444444), lineHeight = 19.sp)
+                    }
 
+                    Spacer(Modifier.height(14.dp))
+
+                    // ── Selector modo transporte MEJORADO ─────
                     Row(
                         modifier              = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ModoTransporte.entries.forEach { modo ->
-                            val seleccionado = modo == modoTransporte
+                            val seleccionado  = modo == modoTransporte
+                            val colorActivo   = if (modo == ModoTransporte.CARRO)
+                                colorActivoCarro else colorActivoCaminar
+                            val bgColor       = if (seleccionado) colorActivo else colorInactivo
+                            val contentColor  = if (seleccionado) Color.White else colorTextoInactivo
+
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (seleccionado) Color(0xFF1B4332) else Color(0xFFF5F5F5))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(bgColor)
                                     .clickable { onModoChanged(modo) }
-                                    .padding(vertical = 10.dp),
+                                    .padding(vertical = 12.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(
-                                        modo.icon, null,
-                                        tint     = if (seleccionado) Color.White else Color.Gray,
-                                        modifier = Modifier.size(20.dp)
+                                        imageVector        = modo.icon,
+                                        contentDescription = null,
+                                        tint               = contentColor,
+                                        modifier           = Modifier.size(22.dp)
                                     )
-                                    Spacer(Modifier.height(3.dp))
+                                    Spacer(Modifier.height(4.dp))
                                     Text(
-                                        modo.label,
-                                        fontSize   = 11.sp,
-                                        color      = if (seleccionado) Color.White else Color.Gray,
+                                        text       = modo.label,
+                                        fontSize   = 12.sp,
+                                        color      = contentColor,
                                         fontWeight = if (seleccionado) FontWeight.Bold else FontWeight.Normal
                                     )
                                 }
@@ -1155,41 +1174,47 @@ fun TarjetaLugarApi(
                         Text(it, fontSize = 12.sp, color = Color(0xFFE53935), modifier = Modifier.padding(bottom = 8.dp))
                     }
 
+                    // ── Botón Cómo llegar ─────────────────────
+                    val colorBotonRuta = if (modoTransporte == ModoTransporte.CARRO)
+                        colorActivoCarro else colorActivoCaminar
+
                     Button(
                         onClick  = { solicitarRuta() },
                         enabled  = !cargandoRuta,
                         modifier = Modifier.fillMaxWidth(),
-                        shape    = RoundedCornerShape(12.dp),
-                        colors   = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B4332))
+                        shape    = RoundedCornerShape(14.dp),
+                        colors   = ButtonDefaults.buttonColors(containerColor = colorBotonRuta)
                     ) {
                         if (cargandoRuta) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(
+                                color       = Color.White,
+                                modifier    = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
                             Spacer(Modifier.width(8.dp))
-                            Text("Calculando ruta...", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                "Calculando ruta...",
+                                color      = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier   = Modifier.padding(vertical = 4.dp)
+                            )
                         } else {
                             Icon(
-                                if (modoTransporte == ModoTransporte.CARRO)
+                                imageVector        = if (modoTransporte == ModoTransporte.CARRO)
                                     Icons.Default.DirectionsCar
                                 else
                                     Icons.AutoMirrored.Filled.DirectionsWalk,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier           = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("Cómo llegar", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                "Cómo llegar",
+                                color      = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier   = Modifier.padding(vertical = 4.dp)
+                            )
                         }
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick  = { onVerDetalle() },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape    = RoundedCornerShape(12.dp),
-                        colors   = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF1B4332)),
-                        border   = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF1B4332))
-                    ) {
-                        Text("Ver detalle completo", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
                     }
 
                     Spacer(Modifier.height(12.dp))

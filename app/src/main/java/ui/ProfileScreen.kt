@@ -7,18 +7,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,16 +31,23 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.turismomedellin.tourismapp.R
+import com.turismomedellin.tourismapp.model.Lugar
 import com.turismomedellin.tourismapp.viewmodel.AuthViewModel
+import com.turismomedellin.tourismapp.viewmodel.TouristPlacesViewModel
+import com.turismomedellin.tourismapp.viewmodel.LugaresViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.firebase.auth.FirebaseAuth
 
 private val VerdeOscuro = Color(0xFF1B4332)
 private val VerdeMedio  = Color(0xFF2D6A4F)
 private val VerdeClaro  = Color(0xFF52B788)
-private val VerdeSuave  = Color(0xFFD8F3DC)
 private val TextoGris   = Color(0xFF6B7280)
 
 @Composable
@@ -48,48 +55,63 @@ fun ProfileScreen(
     authViewModel: AuthViewModel,
     onLogout: () -> Unit,
     onViewMap: () -> Unit,
-    onAdminClick: () -> Unit,
-    onPlacesStatusClick: () -> Unit,
-    onExploreClick: () -> Unit
+    @Suppress("UNUSED_PARAMETER") onAdminClick: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onPlacesStatusClick: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onExploreClick: () -> Unit,
+    favoritosViewModel: TouristPlacesViewModel = viewModel(),
+    lugaresViewModel: LugaresViewModel = viewModel()
 ) {
     LaunchedEffect(Unit) {
         authViewModel.loadUserRole()
+        FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+            favoritosViewModel.cargarFavoritos(uid)
+        }
+        favoritosViewModel.cargarLugares()
+        lugaresViewModel.cargarLugares()
     }
 
-    val user = authViewModel.getCurrentUser()
-    val userNamer = authViewModel.userName.collectAsState()
-    val userPhotoUrl = authViewModel.userPhotoUrl.collectAsState() // ← URL desde Firestore
-    val context = LocalContext.current
+    val user         = authViewModel.getCurrentUser()
+    val userNamer    = authViewModel.userName.collectAsState()
+    val userPhotoUrl = authViewModel.userPhotoUrl.collectAsState()
+    val context      = LocalContext.current
 
-    var showDialog by remember { mutableStateOf(false) }
+    val favoritosPlaces by favoritosViewModel.favoritosPlaces.collectAsState()
+    val lugaresDelMapa  by lugaresViewModel.lugares.collectAsState()
+    val cargandoMapa    by lugaresViewModel.cargando.collectAsState()
+
+    // 5 recomendados: lugares del mapa excluyendo favoritos, aleatorios
+    // favoritosPlaces.id es String (Firebase), lugar.id es Int → convertimos para comparar
+    val recomendados = remember(lugaresDelMapa, favoritosPlaces) {
+        val favIds: Set<String> = favoritosPlaces.map { it.id }.toSet()
+        lugaresDelMapa
+            .filter { lugar: Lugar -> lugar.id.toString() !in favIds }
+            .shuffled()
+            .take(5)
+    }
+
+    var showDialog       by remember { mutableStateOf(false) }
     var isUploadingPhoto by remember { mutableStateOf(false) }
 
-    // ── Galería ───────────────────────────────────────────────────────────────
     val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
             isUploadingPhoto = true
-            authViewModel.uploadProfilePhoto(it) { success ->
-                isUploadingPhoto = false
-            }
+            authViewModel.uploadProfilePhoto(it) { isUploadingPhoto = false }
         }
     }
 
-    // ── Cámara ────────────────────────────────────────────────────────────────
     val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
+        ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
         bitmap?.let {
+            @Suppress("DEPRECATION")
             val path = MediaStore.Images.Media.insertImage(
                 context.contentResolver, it,
                 "profile_${System.currentTimeMillis()}", null
             )
-            val uri = Uri.parse(path)
             isUploadingPhoto = true
-            authViewModel.uploadProfilePhoto(uri) { success ->
-                isUploadingPhoto = false
-            }
+            authViewModel.uploadProfilePhoto(Uri.parse(path)) { isUploadingPhoto = false }
         }
     }
 
@@ -99,16 +121,13 @@ fun ProfileScreen(
             .background(Color(0xFFF8FAF9))
             .verticalScroll(rememberScrollState())
     ) {
-        // ── Header ────────────────────────────────────────────────────────────
+        // ── Header ────────────────────────────────────────────
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(280.dp)
-                .background(
-                    Brush.verticalGradient(listOf(VerdeOscuro, VerdeMedio))
-                )
+                .height(260.dp)
+                .background(Brush.verticalGradient(listOf(VerdeOscuro, VerdeMedio)))
         ) {
-            // Círculos decorativos
             Box(
                 modifier = Modifier
                     .size(200.dp)
@@ -124,12 +143,10 @@ fun ProfileScreen(
             )
 
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 48.dp),
+                modifier            = Modifier.fillMaxSize().padding(top = 44.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // ── Foto de perfil ─────────────────────────────────────────
+                // Foto de perfil
                 Box(contentAlignment = Alignment.BottomEnd) {
                     Box(
                         modifier = Modifier
@@ -140,32 +157,26 @@ fun ProfileScreen(
                     ) {
                         Image(
                             painter = if (userPhotoUrl.value.isNotEmpty())
-                                rememberAsyncImagePainter(userPhotoUrl.value) // ← carga desde URL
+                                rememberAsyncImagePainter(userPhotoUrl.value)
                             else
-                                painterResource(id = R.drawable.profile),    // ← imagen por defecto
+                                painterResource(id = R.drawable.profile),
                             contentDescription = "Foto de perfil",
-                            modifier = Modifier.fillMaxSize(),
+                            modifier     = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
-
-                        // Indicador de carga mientras sube la foto
                         if (isUploadingPhoto) {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.4f)),
+                                modifier         = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(30.dp),
-                                    color = Color.White,
+                                    modifier    = Modifier.size(30.dp),
+                                    color       = Color.White,
                                     strokeWidth = 3.dp
                                 )
                             }
                         }
                     }
-
-                    // Botón editar
                     Box(
                         modifier = Modifier
                             .size(28.dp)
@@ -174,193 +185,244 @@ fun ProfileScreen(
                             .clickable { showDialog = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Editar foto",
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        Icon(Icons.Default.Edit, null, tint = Color.White, modifier = Modifier.size(14.dp))
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
-                // Nombre
                 Text(
-                    text = userNamer.value.ifEmpty { "Usuario" },
-                    fontSize = 22.sp,
+                    text       = userNamer.value.ifEmpty { "Usuario" },
+                    fontSize   = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color      = Color.White
                 )
-
                 Spacer(Modifier.height(4.dp))
-
-                // Email
                 Text(
-                    text = user?.email ?: "Sin correo",
+                    text     = user?.email ?: "Sin correo",
                     fontSize = 13.sp,
-                    color = Color.White.copy(alpha = 0.75f)
+                    color    = Color.White.copy(alpha = 0.75f)
                 )
-
                 Spacer(Modifier.height(10.dp))
 
-                // Badge rol
+                // Badge favoritos
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(VerdeClaro.copy(alpha = 0.3f))
                         .padding(horizontal = 14.dp, vertical = 5.dp)
                 ) {
-                    //Text(
-                     //   text = "Turista VIP",
-                     //   fontSize = 12.sp,
-                     //   color = Color.White,
-                      //  fontWeight = FontWeight.SemiBold
-                   // )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Favorite, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "${favoritosPlaces.size} favoritos",
+                            fontSize   = 12.sp,
+                            color      = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
 
         Spacer(Modifier.height(20.dp))
 
-        // ── Explorar ──────────────────────────────────────────────────────────
+        // ── Botón Ver mapa (ancho completo) ───────────────────
         Text(
-            text = "Explorar",
-            fontSize = 16.sp,
+            text       = "Explorar",
+            fontSize   = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            color = VerdeOscuro,
-            modifier = Modifier.padding(horizontal = 20.dp)
+            color      = VerdeOscuro,
+            modifier   = Modifier.padding(horizontal = 20.dp)
         )
-
         Spacer(Modifier.height(10.dp))
 
-        Row(
+        AccionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            icono   = Icons.Default.Map,
+            titulo  = "Ver mapa",
+            color   = VerdeMedio,
+            onClick = onViewMap
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        // ── Recomendados ──────────────────────────────────────
+        Row(
+            modifier              = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment     = Alignment.CenterVertically
         ) {
-            AccionCard(
-                modifier = Modifier.weight(1f),
-                icono = Icons.Default.Map,
-                titulo = "Ver mapa",
-                color = VerdeMedio,
-                onClick = onViewMap
+            Text(
+                text       = "Recomendados para ti",
+                fontSize   = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color      = VerdeOscuro
             )
-            AccionCard(
-                modifier = Modifier.weight(1f),
-                icono = Icons.Default.Search,
-                titulo = "Explorar",
-                color = VerdeMedio,
-                onClick = onExploreClick
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Star, null, tint = Color(0xFFFFC107), modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(3.dp))
+                Text("Destacados", fontSize = 11.sp, color = TextoGris)
+            }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            //AccionCard(
-              //  modifier = Modifier.weight(1f),
-             //   icono = Icons.Default.Place,
-             //   titulo = "Estado lugares",
-               // color = Color(0xFF1565C0),
-             //   onClick = onPlacesStatusClick
-          //  )
-          //  AccionCard(
-           //     modifier = Modifier.weight(1f),
-           //     icono = Icons.Default.Settings,
-          //      titulo = "Admin usuarios",
-          //      color = Color(0xFF1565C0),
-           //     onClick = onAdminClick
-          //  )
+        if (cargandoMapa) {
+            Box(
+                modifier         = Modifier.fillMaxWidth().height(160.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = VerdeMedio, modifier = Modifier.size(32.dp))
+            }
+        } else {
+            Row(
+                modifier              = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                recomendados.forEach { lugar ->
+                    RecomendadoCard(lugar = lugar)
+                }
+            }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(28.dp))
 
-        // ── Cerrar sesión ─────────────────────────────────────────────────────
+        // ── Cerrar sesión ─────────────────────────────────────
         Button(
-            onClick = {
-                authViewModel.logout()
-                onLogout()
-            },
+            onClick  = { authViewModel.logout(); onLogout() },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .height(52.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape  = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFEBEE))
         ) {
-            Icon(
-                imageVector = Icons.Default.ExitToApp,
-                contentDescription = null,
-                tint = Color(0xFFE53935),
-                modifier = Modifier.size(18.dp)
-            )
+            Icon(Icons.AutoMirrored.Filled.ExitToApp, null, tint = Color(0xFFE53935), modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Cerrar sesión",
-                color = Color(0xFFE53935),
-                fontWeight = FontWeight.SemiBold
-            )
+            Text("Cerrar sesión", color = Color(0xFFE53935), fontWeight = FontWeight.SemiBold)
         }
 
         Spacer(Modifier.height(32.dp))
     }
 
-    // ── Dialog foto ───────────────────────────────────────────────────────────
+    // ── Dialog foto ───────────────────────────────────────────
     if (showDialog) {
         AlertDialog(
             onDismissRequest = { showDialog = false },
-            title = { Text("Cambiar foto de perfil") },
-            text  = { Text("Selecciona una opción") },
-            confirmButton = {
-                TextButton(onClick = {
-                    cameraLauncher.launch(null)
-                    showDialog = false
-                }) { Text("Cámara", color = VerdeMedio) }
+            title            = { Text("Cambiar foto de perfil") },
+            text             = { Text("Selecciona una opción") },
+            confirmButton    = {
+                TextButton(onClick = { cameraLauncher.launch(null); showDialog = false }) {
+                    Text("Cámara", color = VerdeMedio)
+                }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    galleryLauncher.launch("image/*")
-                    showDialog = false
-                }) { Text("Galería", color = VerdeMedio) }
+                TextButton(onClick = { galleryLauncher.launch("image/*"); showDialog = false }) {
+                    Text("Galería", color = VerdeMedio)
+                }
             }
         )
     }
 }
 
-// ── Componentes reutilizables ─────────────────────────────────────────────────
+// ── Tarjeta recomendado (scroll horizontal) ───────────────────
+@Composable
+fun RecomendadoCard(lugar: Lugar) {
+    val context = LocalContext.current
+
+    Card(
+        shape     = RoundedCornerShape(18.dp),
+        colors    = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(4.dp),
+        modifier  = Modifier.width(170.dp)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(110.dp)
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(lugar.imagen_url ?: "")
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = lugar.nombre,
+                    contentScale       = ContentScale.Crop,
+                    modifier           = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(VerdeOscuro.copy(alpha = 0.85f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Star, null,
+                            tint     = Color(0xFFFFC107),
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text("Top", fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text       = lugar.nombre,
+                    fontSize   = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color      = VerdeOscuro,
+                    maxLines   = 1,
+                    overflow   = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                lugar.descripcion?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text       = it,
+                        fontSize   = 11.sp,
+                        color      = TextoGris,
+                        maxLines   = 2,
+                        overflow   = TextOverflow.Ellipsis,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ── Componentes reutilizables ─────────────────────────────────
 
 @Composable
 fun StatCard(modifier: Modifier = Modifier, valor: String, label: String) {
     Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        modifier  = modifier,
+        shape     = RoundedCornerShape(14.dp),
+        colors    = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 14.dp),
+            modifier            = Modifier.fillMaxWidth().padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = valor,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = VerdeOscuro
-            )
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                color = TextoGris
-            )
+            Text(valor, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = VerdeOscuro)
+            Text(label, fontSize = 11.sp, color = TextoGris)
         }
     }
 }
@@ -374,38 +436,26 @@ fun AccionCard(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = modifier.clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        modifier  = modifier.clickable { onClick() },
+        shape     = RoundedCornerShape(16.dp),
+        colors    = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Row(
+            modifier          = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier
+                modifier         = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(color.copy(alpha = 0.1f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icono,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(24.dp)
-                )
+                Icon(icono, null, tint = color, modifier = Modifier.size(24.dp))
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = titulo,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = VerdeOscuro
-            )
+            Spacer(Modifier.width(14.dp))
+            Text(titulo, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = VerdeOscuro)
         }
     }
 }
